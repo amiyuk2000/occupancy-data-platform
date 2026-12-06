@@ -6,6 +6,12 @@ Measures each office's **peak** and **quietest-day attendance** from badge data,
 
 It rebuilds the occupancy pipeline from the [Lease Consolidation Engine](https://github.com/amiyuk2000/lease-consolidation-engine) ([live demo](https://lease-consolidation-engine.vercel.app)), where these two figures size every site in a consolidation scenario. On the same hand-checked example, both implementations must give the same answer: Bay Street Tower (sample), **55% peak, 20% quietest day**.
 
+## Architecture
+
+![High-level architecture of the occupancy data platform](docs/diagrams/architecture.svg)
+
+More detail in [docs/architecture.md](docs/architecture.md).
+
 ## Status
 
 Work in progress, built one step at a time.

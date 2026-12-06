@@ -1,0 +1,38 @@
+[project]
+name = "occupancy-data-platform"
+version = "0.1.0"
+description = "Measures office peak and quietest-day attendance from badge data. A data engineering rebuild of the Lease Consolidation Engine's occupancy pipeline. All data is invented."
+authors = [
+    { name = "amiyuk2000", email = "133644002+amiyuk2000@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "dagster>=1.13.32",
+    "dagster-dbt>=0.29.32",
+    "dagster-webserver>=1.13.32",
+    "dbt-duckdb>=1.9",
+    "pyarrow>=26.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "occupancy_platform"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

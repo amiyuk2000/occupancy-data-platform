@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+*.egg-info
+.venv
+.ruff_cache/
+.pytest_cache/
+
+# Data produced by the pipeline (regenerated from the invented sample)
+data/*
+!data/landing/
+data/landing/*
+!data/landing/.gitkeep
+*.duckdb
+*.duckdb.wal
+
+# dbt
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+logs/
+
+# Dagster
+.dagster_home/
+tmp*/
+
+# Secrets
+.env

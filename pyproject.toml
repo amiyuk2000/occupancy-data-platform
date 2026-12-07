@@ -12,7 +12,11 @@ dependencies = [
     "dagster-webserver>=1.13.32",
     "dbt-duckdb>=1.9",
     "pyarrow>=26.0.1",
+    "tzdata>=2026.6",
 ]
+
+[project.scripts]
+generate-sample = "occupancy_platform.generate:main"
 
 [dependency-groups]
 dev = [

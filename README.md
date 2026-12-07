@@ -17,7 +17,7 @@ More detail in [docs/architecture.md](docs/architecture.md).
 Work in progress, built one step at a time.
 
 - [x] Step 0: Project setup
-- [ ] Step 1: Source data (invented badge export, reader map, closures, headcount extracts)
+- [x] Step 1: Source data (invented badge export, reader map, closures, headcount extracts)
 - [ ] Step 2: Bronze: raw ingestion to Parquet
 - [ ] Step 3: Silver: cleaning in dbt
 - [ ] Step 4: Gold: star schema
@@ -33,5 +33,8 @@ Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```
 uv sync
+uv run generate-sample      # writes the invented sample data to data/landing/
 uv run pytest
 ```
+
+The source files, and the problems built into them, are described in [docs/source-data.md](docs/source-data.md).

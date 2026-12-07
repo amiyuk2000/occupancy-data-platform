@@ -1337,6 +1337,7 @@ dependencies = [
     { name = "dagster-webserver" },
     { name = "dbt-duckdb" },
     { name = "pyarrow" },
+    { name = "tzdata" },
 ]
 
 [package.dev-dependencies]
@@ -1352,6 +1353,7 @@ requires-dist = [
     { name = "dagster-webserver", specifier = ">=1.13.32" },
     { name = "dbt-duckdb", specifier = ">=1.9" },
     { name = "pyarrow", specifier = ">=26.0.1" },
+    { name = "tzdata", specifier = ">=2026.6" },
 ]
 
 [package.metadata.requires-dev]

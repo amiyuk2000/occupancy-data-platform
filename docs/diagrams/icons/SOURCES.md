@@ -10,4 +10,4 @@ The logos identify the tools this project uses. Each belongs to its owner and is
 | `apacheparquet.svg` | Apache Parquet | [Simple Icons](https://simpleicons.org); [Apache trademark policy](https://www.apache.org/foundation/marks) |
 | `githubactions.svg` | GitHub Actions | [Simple Icons](https://simpleicons.org) |
 | `github.svg` | GitHub | [Simple Icons](https://simpleicons.org) |
-| `dagster.svg` | Dagster | [dagster-io/dagster](https://github.com/dagster-io/dagster/blob/master/docs/static/img/dagster-logo.svg), the official logo |
+| `dagster-mark.svg` | Dagster | The mark from the official logo in [dagster-io/dagster](https://github.com/dagster-io/dagster/blob/master/docs/static/img/dagster-logo.svg), without the wordmark; otherwise unchanged |

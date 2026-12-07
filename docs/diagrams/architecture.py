@@ -6,6 +6,12 @@ The diagram is code: edit this file, run it, and commit both files together.
 
 Names in the diagram match the names in the code (folders, dbt models, assets).
 Logos come from docs/diagrams/icons/; their sources are listed in icons/SOURCES.md.
+
+Layout rules, so every connector looks the same:
+- A step takes its input from the left: up out of the source zone, then right into the step.
+- A step sends its output to the right: out of the step, then down into the target zone.
+- Rejected rows leave a step from the bottom.
+- Every connector has the same weight, the same arrowhead and the same 20 px offset from a box.
 """
 
 from __future__ import annotations
@@ -18,13 +24,17 @@ HERE = Path(__file__).parent
 ICONS = HERE / "icons"
 OUT = HERE / "architecture.svg"
 
-WIDTH, HEIGHT = 1440, 760
+WIDTH, HEIGHT = 1440, 806
 FONT = "Segoe UI, Helvetica Neue, Arial, sans-serif"
 INK = "#1F2328"
 MUTED = "#59636E"
 LINE = "#30363D"
 ZONE = "#8C959F"
+CARD = "#D0D7DE"
 BAD = "#C2410C"
+DAGSTER = "#4F43DD"
+STROKE = 1.5
+OFFSET = 20  # distance between a box edge and the connector that turns into it
 
 # Brand colours, from Simple Icons.
 BRAND = {
@@ -43,92 +53,124 @@ def add(s: str) -> None:
     out.append(s)
 
 
-def text(x, y, s, size=13, weight=400, fill=INK, anchor="middle", italic=False):
+# --- primitives ---------------------------------------------------------------------------
+def text(x, y, s, size=12, weight=400, fill=INK, anchor="middle", italic=False):
     style = ' font-style="italic"' if italic else ""
     add(
-        f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" fill="{fill}" '
-        f'text-anchor="{anchor}"{style}>{escape(s)}</text>'
+        f'<text x="{x:g}" y="{y:g}" font-size="{size}" font-weight="{weight}" fill="{fill}"'
+        f' text-anchor="{anchor}"{style}>{escape(s)}</text>'
     )
 
 
-def lines(x, y, rows, size=12, gap=16, **kw):
+def lines(x, y, rows, size=11, gap=15, **kw):
     for i, row in enumerate(rows):
         text(x, y + i * gap, row, size=size, **kw)
 
 
-def icon(name, x, y, size=30):
-    """A Simple Icons logo, top-left at (x, y)."""
-    svg = (ICONS / f"{name}.svg").read_text(encoding="utf-8")
-    d = re.search(r'<path d="([^"]+)"', svg).group(1)
-    scale = size / 24
-    if name == "duckdb":
-        # DuckDB's mark is a dark disc with a cut-out duck; the cut-out shows its yellow.
-        add(f'<circle cx="{x + size / 2}" cy="{y + size / 2}" r="{size * 0.42}" fill="#FFF000"/>')
-    add(f'<path transform="translate({x} {y}) scale({scale})" d="{d}" fill="{BRAND[name]}"/>')
-
-
-def dagster_logo(x, y, width=150):
-    """The official Dagster logo (mark and wordmark), top-left at (x, y)."""
-    svg = (ICONS / "dagster.svg").read_text(encoding="utf-8")
-    paths = "".join(re.findall(r"<path [^>]+/>", svg))
-    height = width * 48 / 223
-    add(f'<svg x="{x}" y="{y}" width="{width}" height="{height}" viewBox="0 0 223 48">{paths}</svg>')
-
-
-def arrow(points, dashed=False, color=LINE, head=True, dotted=False):
-    pts = " ".join(f"{px},{py}" for px, py in points)
-    dash = ' stroke-dasharray="7 5"' if dashed else ' stroke-dasharray="2 4"' if dotted else ""
-    marker = f' marker-end="url(#{"bad" if color == BAD else "head"})"' if head else ""
-    add(
-        f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="1.6"'
-        f' stroke-linejoin="round"{dash}{marker}/>'
-    )
-
-
-def box(x, y, w, h, dashed=False, stroke=ZONE, fill="#FFFFFF", radius=6):
+def box(x, y, w, h, stroke=CARD, dashed=False, radius=8, width=1.2):
     dash = ' stroke-dasharray="6 4"' if dashed else ""
     add(
-        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{radius}" fill="{fill}"'
-        f' stroke="{stroke}" stroke-width="1.3"{dash}/>'
+        f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="{radius}" fill="#FFFFFF"'
+        f' stroke="{stroke}" stroke-width="{width}"{dash}/>'
     )
+
+
+def connector(points, kind="flow", head=True):
+    """A connector through `points`. kind: flow, reject or handoff."""
+    color = BAD if kind == "reject" else LINE
+    dash = {"flow": "", "reject": ' stroke-dasharray="6 4"', "handoff": ' stroke-dasharray="1.5 4"'}[kind]
+    marker = f' marker-end="url(#{"bad" if kind == "reject" else "head"})"' if head else ""
+    pts = " ".join(f"{x:g},{y:g}" for x, y in points)
+    add(
+        f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="{STROKE}"'
+        f' stroke-linejoin="round" stroke-linecap="round"{dash}{marker}/>'
+    )
+
+
+def icon(name, x, y, size=28):
+    """A logo, top-left at (x, y), `size` px square."""
+    svg = (ICONS / f"{name}.svg").read_text(encoding="utf-8")
+    if name == "dagster-mark":
+        # The official mark keeps its own colours and viewBox.
+        view = re.search(r'viewBox="([^"]+)"', svg).group(1)
+        paths = "".join(re.findall(r"<path [^>]+/>", svg))
+        add(f'<svg x="{x:g}" y="{y:g}" width="{size}" height="{size}" viewBox="{view}">{paths}</svg>')
+        return
+    d = re.search(r'<path d="([^"]+)"', svg).group(1)
+    if name == "duckdb":
+        # DuckDB's mark is a dark disc with a cut-out duck; the cut-out shows its yellow.
+        add(f'<circle cx="{x + size / 2:g}" cy="{y + size / 2:g}" r="{size * 0.42:g}" fill="#FFF000"/>')
+    add(f'<path transform="translate({x:g} {y:g}) scale({size / 24:g})" d="{d}" fill="{BRAND[name]}"/>')
+
+
+def person(cx, cy, rows):
+    add(f'<circle cx="{cx}" cy="{cy - 12}" r="8" fill="none" stroke="{INK}" stroke-width="{STROKE}"/>')
+    add(
+        f'<path d="M{cx - 14} {cy + 14} q0 -16 14 -16 q14 0 14 16" fill="none"'
+        f' stroke="{INK}" stroke-width="{STROKE}"/>'
+    )
+    lines(cx, cy + 32, rows, size=12, gap=15, weight=600)
 
 
 def file_card(x, y, title, sub):
     """A source file: a page with a folded corner."""
     add(
         f'<path d="M{x} {y} h20 l8 8 v28 h-28 z M{x + 20} {y} v8 h8" fill="#F6F8FA"'
-        f' stroke="{ZONE}" stroke-width="1.3" stroke-linejoin="round"/>'
+        f' stroke="{ZONE}" stroke-width="1.2" stroke-linejoin="round"/>'
     )
     text(x + 14, y + 27, "CSV", size=8, weight=600, fill=MUTED)
     text(x + 40, y + 15, title, size=13, weight=600, anchor="start")
     text(x + 40, y + 31, sub, size=11, fill=MUTED, anchor="start")
 
 
-def person(cx, cy, label_rows):
-    add(f'<circle cx="{cx}" cy="{cy - 14}" r="9" fill="none" stroke="{INK}" stroke-width="1.6"/>')
-    add(
-        f'<path d="M{cx - 16} {cy + 14} q0 -18 16 -18 q16 0 16 18" fill="none"'
-        f' stroke="{INK}" stroke-width="1.6"/>'
-    )
-    lines(cx, cy + 34, label_rows, size=12, weight=600)
-
-
-def step(cx, y, logos, title, notes, w=176):
-    """A processing step: logos, a title and short notes."""
-    x = cx - w / 2
-    box(x, y, w, 96, stroke="#D0D7DE", fill="#FFFFFF", radius=8)
-    total = len(logos) * 30 + (len(logos) - 1) * 10
+def card(x, y, logos, title, notes, stroke=CARD):
+    """A component card: logos, a title and two short notes. Steps and Dagster share it."""
+    cx = x + STEP_W / 2
+    box(x, y, STEP_W, STEP_H, stroke=stroke, width=1.4 if stroke != CARD else 1.2)
+    total = len(logos) * 28 + (len(logos) - 1) * 10
     for i, name in enumerate(logos):
-        icon(name, cx - total / 2 + i * 40, y + 10)
+        icon(name, cx - total / 2 + i * 38, y + 10)
     text(cx, y + 58, title, size=13, weight=700)
     lines(cx, y + 74, notes, size=10.5, gap=13, fill=MUTED)
 
 
 def lane_divider(x):
     add(
-        f'<line x1="{x}" y1="70" x2="{x}" y2="{HEIGHT - 40}" stroke="{INK}" stroke-width="2.4"'
+        f'<line x1="{x}" y1="64" x2="{x}" y2="{LEGEND_Y - 24}" stroke="{INK}" stroke-width="2.4"'
         ' stroke-dasharray="0.1 14" stroke-linecap="round"/>'
     )
+
+
+# --- grid ---------------------------------------------------------------------------------
+# Processing steps: equal width, equal gaps.
+STEP_W, STEP_H, STEP_Y = 164, 96, 132
+STEP_MID = STEP_Y + STEP_H / 2
+STEPS_X = {"ingest": 320, "clean": 580, "model": 840}  # left edges, 96 px apart
+
+# Storage zones: equal width, equal gaps. Chosen so every connector lands inside its zone.
+ZONE_W, ZONE_H, ZONE_Y = 142, 128, 304
+ZONES_X = {"landing": 288, "bronze": 440, "quarantine": 592, "silver": 744, "gold": 896}
+STORE = (272, 290, 782, 214)  # x, y, w, h
+ROW_MID = ZONE_Y + ZONE_H / 2
+
+# Dagster's boundary: everything inside it is run by Dagster.
+BOUND = (258, 108, 810, 462)
+# The Dagster card sits on the boundary's bottom edge.
+ORCH_X = BOUND[0] + BOUND[2] / 2 - STEP_W / 2
+ORCH_Y = BOUND[1] + BOUND[3] - STEP_H / 2
+ORCH_MID = ORCH_Y + STEP_H / 2 + 14  # below the boundary line, so the two never overlap
+
+LEGEND_Y = 702  # top of the legend band
+
+SERVE_X, SERVE_W, SERVE_H, PERSON_X = 1122, 156, 60, 1362
+
+
+def left(step):
+    return STEPS_X[step]
+
+
+def right(step):
+    return STEPS_X[step] + STEP_W
 
 
 # --- canvas -------------------------------------------------------------------------------
@@ -137,157 +179,210 @@ add(
     f' viewBox="0 0 {WIDTH} {HEIGHT}" font-family="{FONT}">'
 )
 add("<title>Occupancy data platform: high-level architecture</title>")
-add(
-    "<defs>"
-    f'<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8"'
-    f' orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="{LINE}"/></marker>'
-    f'<marker id="bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8"'
-    f' orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="{BAD}"/></marker>'
-    "</defs>"
+marker = (
+    '<marker id="{id}" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="10" markerHeight="10"'
+    ' markerUnits="userSpaceOnUse" orient="auto"><path d="M0 1 L10 5 L0 9 z" fill="{fill}"/></marker>'
 )
+add("<defs>" + marker.format(id="head", fill=LINE) + marker.format(id="bad", fill=BAD) + "</defs>")
 add(f'<rect width="{WIDTH}" height="{HEIGHT}" fill="#FFFFFF"/>')
 
-# Lanes
-SRC_X, PIPE_X, SERVE_X = 24, 262, 1100
-lane_divider(244)
-lane_divider(1082)
-text(SRC_X, 52, "DATA SOURCES", size=15, weight=700, anchor="start")
-text(PIPE_X, 52, "DATA PIPELINE", size=15, weight=700, anchor="start")
-text(SERVE_X, 52, "SERVING", size=15, weight=700, anchor="start")
+lane_divider(242)
+lane_divider(1090)
+text(24, 44, "DATA SOURCES", size=15, weight=700, anchor="start")
+text(262, 44, "DATA PIPELINE", size=15, weight=700, anchor="start")
+text(1106, 44, "SERVING", size=15, weight=700, anchor="start")
+
+# --- Dagster boundary (drawn first, so everything sits on top of it) ----------------------
+bx, by, bw, bh = BOUND
+add(
+    f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="12" fill="#F7F6FE"'
+    f' stroke="{DAGSTER}" stroke-width="1.2" stroke-dasharray="6 4"/>'
+)
 
 # --- sources ------------------------------------------------------------------------------
-file_card(SRC_X, 250, "Badge export", "swipes, from access control")
-file_card(SRC_X, 306, "Reader map", "reader → site, entrance?")
-file_card(SRC_X, 362, "Office closures", "dates and reasons")
-file_card(SRC_X, 418, "HR headcount", "people assigned, weekly")
-add(f'<line x1="214" y1="268" x2="214" y2="436" stroke="{LINE}" stroke-width="1.6"/>')
-for y in (268, 324, 380, 436):
-    add(f'<line x1="206" y1="{y}" x2="214" y2="{y}" stroke="{LINE}" stroke-width="1.6"/>')
-arrow([(214, 352), (282, 352)])
-text(SRC_X, 488, "Ontario public holidays are", size=11, fill=MUTED, anchor="start")
-text(SRC_X, 503, "computed by rule in Python.", size=11, fill=MUTED, anchor="start")
+sources = [
+    ("Badge export", "swipes, from access control"),
+    ("Reader map", "reader → site, entrance?"),
+    ("Office closures", "dates and reasons"),
+    ("HR headcount", "people assigned, weekly"),
+]
+first = ROW_MID - 18 - 1.5 * 56
+for i, (title, sub) in enumerate(sources):
+    file_card(24, first + i * 56, title, sub)
+ticks = [first + 18 + i * 56 for i in range(4)]
+add(
+    f'<path d="M204 {ticks[0]} h10 V{ticks[-1]} h-10 M204 {ticks[1]} h10 M204 {ticks[2]} h10"'
+    f' fill="none" stroke="{LINE}" stroke-width="{STROKE}"/>'
+)
+lines(
+    24,
+    ticks[-1] + 46,
+    ["Ontario public holidays are", "computed by rule in Python."],
+    fill=MUTED,
+    anchor="start",
+)
 
 # --- storage ------------------------------------------------------------------------------
-ZONE_Y, ZONE_H, ZONE_W = 300, 128, 142
-zones = {
-    "landing": 292,
-    "bronze": 444,
-    "quarantine": 596,
-    "silver": 748,
-    "gold": 900,
-}
-box(276, 286, 784, 210, stroke=LINE, fill="#FFFFFF", radius=2)
+sx, sy, sw, sh = STORE
+box(sx, sy, sw, sh, stroke=LINE, radius=4, width=1.4)
 zone_text = {
     "landing": ("LANDING", ["data/landing/", "files as received"]),
     "bronze": ("BRONZE", ["raw rows, Parquet", "ids pseudonymised", "file hash, line no."]),
-    "quarantine": ("QUARANTINE", ["broken rows", "with reason and", "line number"]),
+    "quarantine": ("QUARANTINE", ["broken rows,", "with the reason", "and line number"]),
     "silver": ("SILVER", ["stg_badge_events", "local Toronto date", "entrances, employees"]),
     "gold": (
         "GOLD",
         ["fact_daily_attendance", "dim_site · dim_date", "dim_headcount (SCD2)", "mart_site_attendance"],
     ),
 }
-for key, zx in zones.items():
+for key, zx in ZONES_X.items():
     title, rows = zone_text[key]
-    bad = key == "quarantine"
-    box(zx, ZONE_Y, ZONE_W, ZONE_H, dashed=True, stroke=BAD if bad else ZONE, radius=2)
-    text(zx + ZONE_W / 2, ZONE_Y + 26, title, size=13, weight=700, fill=BAD if bad else INK)
-    lines(zx + ZONE_W / 2, ZONE_Y + 50, rows, size=11, gap=15, fill=MUTED)
+    colour = BAD if key == "quarantine" else ZONE
+    box(zx, ZONE_Y, ZONE_W, ZONE_H, stroke=colour, dashed=True, radius=4)
+    text(zx + ZONE_W / 2, ZONE_Y + 26, title, size=13, weight=700, fill=BAD if key == "quarantine" else INK)
+    lines(zx + ZONE_W / 2, ZONE_Y + 50, rows, fill=MUTED)
 
-icon("apacheparquet", 492, 448, 30)
-icon("duckdb", 530, 448, 30)
-text(572, 470, "STORAGE: Parquet files + DuckDB warehouse", size=14, weight=700, anchor="start")
+# Sources into landing, drawn after the storage box so the arrowhead stays on top.
+connector([(214, ROW_MID), (ZONES_X["landing"], ROW_MID)])
+
+label = "STORAGE: Parquet files + DuckDB warehouse"
+icon("apacheparquet", 498, sy + sh - 44)
+icon("duckdb", 534, sy + sh - 44)
+text(574, sy + sh - 24, label, size=14, weight=700, anchor="start")
 
 # --- processing steps ---------------------------------------------------------------------
-STEP_Y = 120
-step(440, STEP_Y, ["python"], "Ingest", ["pseudonymise · fingerprint", "skip files already loaded"])
-step(
-    668,
-    STEP_Y,
-    ["dbt", "duckdb"],
-    "Clean & standardise",
-    ["parse · time zone · dedupe", "quarantine broken rows"],
-)
-step(
-    926, STEP_Y, ["dbt", "duckdb"], "Model & test", ["star schema · normal weeks", "medians · quality gates"]
+steps = {
+    "ingest": (["python"], "Ingest", ["pseudonymise · fingerprint", "skip files already loaded"]),
+    "clean": (
+        ["dbt", "duckdb"],
+        "Clean & standardise",
+        ["parse · time zone · dedupe", "quarantine broken rows"],
+    ),
+    "model": (["dbt", "duckdb"], "Model & test", ["star schema · normal weeks", "medians · quality gates"]),
+}
+for key, (logos, title, notes) in steps.items():
+    card(STEPS_X[key], STEP_Y, logos, title, notes)
+
+
+# Connector labels sit halfway between the steps and the storage box.
+LABEL_Y = (STEP_Y + STEP_H + STORE[1]) / 2 + 4
+
+
+def into(step):
+    """Up out of the source zone, then right into the step."""
+    x = left(step) - OFFSET
+    connector([(x, ZONE_Y), (x, STEP_MID), (left(step), STEP_MID)])
+
+
+def out_of(step):
+    """Right out of the step, then down into the target zone."""
+    x = right(step) + OFFSET
+    connector([(right(step), STEP_MID), (x, STEP_MID), (x, ZONE_Y)])
+    return x
+
+
+for step_key in steps:
+    into(step_key)
+    x = out_of(step_key)
+    if step_key == "clean":
+        text(x - 6, LABEL_Y, "clean rows", size=11, fill=MUTED, anchor="end")
+
+# Rejected rows leave the clean step from the bottom.
+qx = ZONES_X["quarantine"] + ZONE_W / 2
+connector([(qx, STEP_Y + STEP_H), (qx, ZONE_Y)], kind="reject")
+text(qx - 6, LABEL_Y, "bad rows", size=11, fill=BAD, anchor="end")
+
+# --- orchestration ------------------------------------------------------------------------
+card(
+    ORCH_X,
+    ORCH_Y,
+    ["dagster-mark"],
+    "Orchestrate",
+    ["weekly schedule · file sensor", "partitions · asset checks"],
+    stroke=DAGSTER,
 )
 
-landing_c, bronze_c, quar_c, silver_c, gold_c = (zx + ZONE_W / 2 for zx in zones.values())
-# landing -> ingest -> bronze
-arrow([(landing_c - 30, ZONE_Y), (landing_c - 30, 168), (352, 168)])
-arrow([(528, 168), (bronze_c + 30, 168), (bronze_c + 30, ZONE_Y)])
-# bronze -> clean -> quarantine / silver
-arrow([(bronze_c - 30, ZONE_Y), (bronze_c - 30, 250), (580, 250), (580, 216)], head=True)
-arrow([(668, 216), (668, 258), (quar_c, 258), (quar_c, ZONE_Y)], dashed=True, color=BAD)
-text(quar_c + 6, 280, "bad rows", size=11, fill=BAD, anchor="start")
-arrow([(756, 168), (silver_c - 20, 168), (silver_c - 20, ZONE_Y)])
-text(silver_c - 26, 286 - 6, "clean rows", size=11, fill=MUTED, anchor="end")
-# silver -> model -> gold
-arrow([(silver_c + 30, ZONE_Y), (silver_c + 30, 250), (848, 250), (848, 216)])
-arrow([(1014, 168), (gold_c + 40, 168), (gold_c + 40, ZONE_Y)])
-
-# --- orchestration and CI -----------------------------------------------------------------
-# Dagster runs every step: the bracket spans the whole pipeline, as in the storage box above.
-ORCH_Y = 580
-arrow([(262, STEP_Y), (262, ORCH_Y), (588, ORCH_Y)], head=False)
-arrow([(748, ORCH_Y), (1068, ORCH_Y), (1068, STEP_Y)], head=False)
-box(588, ORCH_Y - 40, 160, 80, stroke="#D0D7DE", radius=8)
-dagster_logo(598, ORCH_Y - 15, 140)
-text(668, ORCH_Y + 62, "Orchestrate", size=14, weight=700)
-lines(
-    668,
-    ORCH_Y + 80,
-    ["weekly schedule · file sensor", "weekly partitions · asset checks"],
-    size=11,
-    gap=15,
-    fill=MUTED,
-)
-
-icon("githubactions", 282, 692, 26)
-text(316, 703, "On every push: GitHub Actions", size=12, weight=700, anchor="start")
-text(316, 719, "ruff · pytest · dbt build (models and tests)", size=11, fill=MUTED, anchor="start")
 
 # --- serving ------------------------------------------------------------------------------
-# dbt docs on GitHub Pages, from the dbt project
-arrow([(926, STEP_Y), (926, 96), (1120, 96)])
-text(1000, 88, "dbt docs generate", size=11, fill=MUTED)
-box(1122, 68, 150, 60, stroke="#D0D7DE", radius=8)
-icon("github", 1134, 84, 28)
-lines(1172, 93, ["Lineage and", "data dictionary"], size=11.5, gap=15, weight=600, anchor="start")
-text(1197, 146, "dbt docs on GitHub Pages", size=11, fill=MUTED)
-arrow([(1272, 98), (1318, 98)])
-person(1360, 104, ["Reviewer"])
+def serving(mid, title_rows, caption, person_rows, logo=None):
+    top = mid - SERVE_H / 2
+    box(SERVE_X, top, SERVE_W, SERVE_H)
+    if logo:
+        icon(logo, SERVE_X + 12, mid - 14)
+        lines(SERVE_X + 50, mid - 3, title_rows, size=12, gap=16, weight=600, anchor="start")
+    else:
+        lines(SERVE_X + SERVE_W / 2, mid - 3, title_rows, size=12, gap=16, weight=600)
+    text(SERVE_X + SERVE_W / 2, top + SERVE_H + 18, caption, size=11, fill=MUTED)
+    connector([(SERVE_X + SERVE_W, mid), (PERSON_X - 30, mid)])
+    person(PERSON_X, mid + 4, person_rows)
 
-# Lease Consolidation Engine, from the mart (a hand-off, not a live connection)
-arrow([(gold_c + ZONE_W / 2, 364), (1120, 364)], dotted=True)
-box(1122, 334, 150, 60, stroke="#D0D7DE", radius=8)
-lines(1197, 359, ["Lease Consolidation", "Engine"], size=12, gap=16, weight=600)
-arrow([(1272, 364), (1318, 364)])
-person(1360, 370, ["Real estate", "lead"])
-lines(1197, 412, ["peak % and quietest-day %", "per site"], size=11, gap=14, fill=MUTED)
 
-# Dagster UI, from the orchestrator
-arrow([(748, ORCH_Y + 20), (1120, ORCH_Y + 20)])
-box(1122, ORCH_Y - 10, 150, 60, stroke="#D0D7DE", radius=8)
-lines(1197, ORCH_Y + 15, ["Dagster UI", "runs and checks"], size=12, gap=16, weight=600)
-arrow([(1272, ORCH_Y + 20), (1318, ORCH_Y + 20)])
-person(1360, ORCH_Y + 26, ["Data", "engineer"])
+# dbt docs, generated from the dbt project
+DOCS_MID = 82
+mx = left("model") + STEP_W / 2
+connector([(mx, STEP_Y), (mx, DOCS_MID), (SERVE_X, DOCS_MID)])
+text((mx + SERVE_X) / 2, DOCS_MID - 8, "dbt docs generate", size=11, fill=MUTED)
+serving(DOCS_MID, ["Lineage and", "data dictionary"], "dbt docs on GitHub Pages", ["Reviewer"], logo="github")
 
-# --- legend and footer --------------------------------------------------------------------
-LX, LY = 1100, 690
-arrow([(LX, LY), (LX + 36, LY)])
-text(LX + 44, LY + 4, "data flow", size=11, fill=MUTED, anchor="start")
-arrow([(LX + 120, LY), (LX + 156, LY)], dashed=True, color=BAD)
-text(LX + 164, LY + 4, "rejected rows", size=11, fill=MUTED, anchor="start")
-arrow([(LX, LY + 22), (LX + 36, LY + 22)], dotted=True)
-text(LX + 44, LY + 26, "hand-off (export, not a live connection)", size=11, fill=MUTED, anchor="start")
+# The attendance mart, handed to the Lease Consolidation Engine
+connector([(ZONES_X["gold"] + ZONE_W, ROW_MID), (SERVE_X, ROW_MID)], kind="handoff")
+serving(
+    ROW_MID, ["Lease Consolidation", "Engine"], "peak % and quietest-day % per site", ["Real estate", "lead"]
+)
+
+# Dagster UI
+connector([(ORCH_X + STEP_W, ORCH_MID), (SERVE_X, ORCH_MID)])
+serving(ORCH_MID, ["Dagster UI", "runs and checks"], "run history, asset checks", ["Data", "engineer"])
+
+# --- CI ----------------------------------------------------------------------------------
+CI_Y = ORCH_Y + STEP_H / 2 + 40
+icon("githubactions", 274, CI_Y, 26)
+text(308, CI_Y + 11, "On every push: GitHub Actions", size=12, weight=700, anchor="start")
+text(308, CI_Y + 27, "ruff · pytest · dbt build (models and tests)", size=11, fill=MUTED, anchor="start")
+
+# --- legend -------------------------------------------------------------------------------
+add(f'<line x1="24" y1="{LEGEND_Y}" x2="{WIDTH - 24}" y2="{LEGEND_Y}" stroke="{CARD}" stroke-width="1"/>')
+HEAD_Y = LEGEND_Y + 24
+text(24, HEAD_Y, "TOOLS", size=11, weight=700, fill=MUTED, anchor="start")
+text(1106, HEAD_Y, "LINES", size=11, weight=700, fill=MUTED, anchor="start")
+
+# Tools: each logo with its name, in equal-width columns.
+tools = [
+    ("python", "Python"),
+    ("dbt", "dbt"),
+    ("duckdb", "DuckDB"),
+    ("apacheparquet", "Apache Parquet"),
+    ("dagster-mark", "Dagster"),
+    ("github", "GitHub Pages"),
+    ("githubactions", "GitHub Actions"),
+]
+tx, ty = 24, HEAD_Y + 14
+for name, label in tools:
+    icon(name, tx, ty, 22)
+    text(tx + 30, ty + 16, label, size=12, weight=600, anchor="start")
+    tx += 150
+
+# Lines: one per row.
+LX, ly = 1106, HEAD_Y + 22
+connector([(LX, ly), (LX + 34, ly)])
+text(LX + 42, ly + 4, "data flow", size=11, fill=MUTED, anchor="start")
+connector([(LX + 124, ly), (LX + 158, ly)], kind="reject")
+text(LX + 166, ly + 4, "rejected rows", size=11, fill=MUTED, anchor="start")
+connector([(LX, ly + 22), (LX + 34, ly + 22)], kind="handoff")
+text(LX + 42, ly + 26, "hand-off (export, not a live connection)", size=11, fill=MUTED, anchor="start")
+add(
+    f'<rect x="{LX}" y="{ly + 37}" width="34" height="14" rx="4" fill="#F7F6FE"'
+    f' stroke="{DAGSTER}" stroke-width="1.2" stroke-dasharray="6 4"/>'
+)
+text(LX + 42, ly + 48, "run by Dagster", size=11, fill=MUTED, anchor="start")
+
 text(
-    WIDTH - 24,
-    HEIGHT - 16,
+    24,
+    HEIGHT - 14,
     "All data is invented. Names match the code.",
     size=11,
     fill=MUTED,
-    anchor="end",
+    anchor="start",
     italic=True,
 )
 

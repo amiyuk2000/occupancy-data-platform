@@ -18,7 +18,7 @@ Work in progress, built one step at a time.
 
 - [x] Step 0: Project setup
 - [x] Step 1: Source data (invented badge export, reader map, closures, headcount extracts)
-- [ ] Step 2: Bronze: raw ingestion to Parquet
+- [x] Step 2: Bronze: raw ingestion to Parquet
 - [ ] Step 3: Silver: cleaning in dbt
 - [ ] Step 4: Gold: star schema
 - [ ] Step 5: Mart and quality gates
@@ -34,7 +34,9 @@ Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
 ```
 uv sync
 uv run generate-sample      # writes the invented sample data to data/landing/
+uv run ingest               # loads new landing files into bronze Parquet
 uv run pytest
 ```
 
-The source files, and the problems built into them, are described in [docs/source-data.md](docs/source-data.md).
+- The source files, and the problems built into them: [docs/source-data.md](docs/source-data.md)
+- The bronze layer's rules, columns and load log: [docs/bronze.md](docs/bronze.md)

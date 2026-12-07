@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 generate-sample = "occupancy_platform.generate:main"
+ingest = "occupancy_platform.ingest:main"
 
 [dependency-groups]
 dev = [
